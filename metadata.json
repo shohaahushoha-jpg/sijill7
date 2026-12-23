@@ -1,0 +1,6 @@
+{
+  "name": "Sijill | سِجلّ",
+  "description": "Global anonymous daily journals and private ink-feather diaries with eye-comfort dark design, dual AR/EN interface, streak flames, and leaderboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

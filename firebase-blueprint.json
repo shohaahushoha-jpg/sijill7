@@ -1,0 +1,374 @@
+{
+  "entities": {
+    "UserProfileDoc": {
+      "title": "User Profile",
+      "description": "Private owner-only Sijill profile settings and streaks synced across devices. Contains NO name or email.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "countryCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 4,
+          "pattern": "^[A-Z]{2,4}$"
+        },
+        "countryNameAr": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "countryNameEn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "countryFlag": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "avatarCustomDataUrl": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "diaryAuthorName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "diaryPaperTheme": {
+          "type": "string",
+          "enum": ["film", "night"]
+        },
+        "diaryPasswordHash": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "diaryPasswordSalt": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "publicStreak": {
+          "type": "number"
+        },
+        "publicLastPostDate": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "privateStreak": {
+          "type": "number"
+        },
+        "privateLastPostDate": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "restoresRemaining": {
+          "type": "number"
+        },
+        "publicRestoreSaved": {
+          "type": "number"
+        },
+        "publicRestoreExpiresAt": {
+          "type": "number"
+        },
+        "privateRestoreSaved": {
+          "type": "number"
+        },
+        "privateRestoreExpiresAt": {
+          "type": "number"
+        },
+        "language": {
+          "type": "string",
+          "enum": ["ar", "en"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "countryCode",
+        "countryNameAr",
+        "countryNameEn",
+        "countryFlag",
+        "diaryPaperTheme",
+        "publicStreak",
+        "privateStreak",
+        "restoresRemaining",
+        "language",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PrivateDiaryEntryDoc": {
+      "title": "Private Diary Entry",
+      "description": "Strict owner-only diary sheet synced across devices.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200000
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "isImportant": {
+          "type": "boolean"
+        },
+        "authorName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "passwordHash": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "passwordSalt": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "imageIds": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "authorId",
+        "title",
+        "content",
+        "dateKey",
+        "isImportant",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicPostDoc": {
+      "title": "Public Anonymous Journal Post",
+      "description": "Publicly readable journal entry containing zero user name or email.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "countryCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 4,
+          "pattern": "^[A-Z]{2,4}$"
+        },
+        "countryNameAr": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "countryNameEn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "countryFlag": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "avatarCustomDataUrl": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "imageDataUrl": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "streakCount": {
+          "type": "number"
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200000
+        },
+        "likes": {
+          "type": "number"
+        },
+        "commentsCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "authorId",
+        "countryCode",
+        "countryNameAr",
+        "countryNameEn",
+        "countryFlag",
+        "streakCount",
+        "content",
+        "likes",
+        "commentsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PostCommentDoc": {
+      "title": "Public Post Comment",
+      "description": "Anonymous comment attached to a public post.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "postId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "countryCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 4,
+          "pattern": "^[A-Z]{2,4}$"
+        },
+        "countryNameAr": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "countryNameEn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "countryFlag": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 10000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "postId",
+        "authorId",
+        "countryCode",
+        "countryNameAr",
+        "countryNameEn",
+        "countryFlag",
+        "text",
+        "createdAt"
+      ]
+    },
+    "PostLikeDoc": {
+      "title": "Public Post Like",
+      "description": "Tracks one like per authenticated user on a public post for cross-device sync.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfileDoc" },
+      "description": "Private owner-only profile settings and streak state synced across devices."
+    },
+    "/users/{userId}/privateEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/PrivateDiaryEntryDoc" },
+      "description": "Strict owner-only private diary sheets."
+    },
+    "/publicPosts/{postId}": {
+      "schema": { "$ref": "#/entities/PublicPostDoc" },
+      "description": "Anonymous public journal entries visible worldwide without PII."
+    },
+    "/publicPosts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/PostCommentDoc" },
+      "description": "Anonymous comments on public journal entries."
+    },
+    "/publicPosts/{postId}/likes/{userId}": {
+      "schema": { "$ref": "#/entities/PostLikeDoc" },
+      "description": "Per-user like marker documents synced atomically with post likes count."
+    }
+  }
+}

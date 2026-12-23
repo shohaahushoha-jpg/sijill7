@@ -1,0 +1,302 @@
+@import "tailwindcss";
+
+@theme {
+  --color-sijill-void: #020203;
+  --color-sijill-bg: #050507;
+  --color-sijill-surface: #0a0b0e;
+  --color-sijill-elevated: #111216;
+  --color-sijill-border: #1d1f26;
+  --color-sijill-ink: #e8e6e1;
+  --color-sijill-muted: #848791;
+  --color-sijill-subtle: #50535d;
+  --color-sijill-mist: #93a8bc;
+  --font-display-ar: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-display-en: "Plus Jakarta Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-ui: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #020203;
+  --surface: #0a0b0e;
+  --elevated: #111216;
+  --border: #1d1f26;
+  --ink: #e8e6e1;
+  --muted: #848791;
+  --mist: #93a8bc;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+html,
+body {
+  background-color: #020203;
+  color: #e8e6e1;
+  font-family: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  overflow-x: clip;
+  overscroll-behavior-y: none;
+  font-size: 14.5px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+html[lang="en"] body {
+  font-family: "Plus Jakarta Sans", "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
+  font-size: 14.5px;
+}
+
+.font-display {
+  font-family: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, sans-serif;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+html[lang="en"] .font-display {
+  font-family: "Plus Jakarta Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.font-ui {
+  font-family: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, sans-serif;
+}
+
+html[lang="en"] .font-ui {
+  font-family: "Plus Jakarta Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
+}
+
+.font-cinema {
+  font-family: "IBM Plex Sans Arabic", "Plus Jakarta Sans", system-ui, sans-serif;
+}
+
+html[lang="en"] .font-cinema {
+  font-family: "Plus Jakarta Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
+}
+
+.font-poetry {
+  font-family: "Amiri", "IBM Plex Sans Arabic", serif;
+}
+
+html[lang="en"] .font-poetry {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  letter-spacing: 0.02em;
+}
+
+.safe-pb {
+  padding-bottom: max(0px, env(safe-area-inset-bottom));
+}
+
+.emoji-apple {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-style: normal;
+  font-weight: 400;
+  font-variant-emoji: emoji;
+}
+
+.emoji-mirror,
+.emoji-input-native {
+  font-family: "IBM Plex Sans Arabic", "Plus Jakarta Sans", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-variant-ligatures: normal;
+  font-feature-settings: normal;
+}
+
+html[lang="en"] .emoji-mirror,
+html[lang="en"] .emoji-input-native {
+  font-family: "Plus Jakarta Sans", "IBM Plex Sans Arabic", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}
+
+.apple-white {
+  filter: brightness(0) invert(1);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Lightweight GPU layer helpers for silky 60fps scrolling */
+.gpu-layer {
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+}
+
+.card-smooth {
+  content-visibility: auto;
+  contain-intrinsic-size: 160px;
+  contain: layout style paint;
+}
+
+.blend-screen {
+  mix-blend-mode: screen;
+}
+
+/* Minimal moody scrollbar */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: #020203;
+}
+::-webkit-scrollbar-thumb {
+  background: #1d1f26;
+  border-radius: 2px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #333742;
+}
+
+/* Brooding gothic panel surface — crisp solid/gradient with zero blur overhead */
+.noir-panel {
+  background: linear-gradient(180deg, rgba(11, 12, 16, 0.94) 0%, rgba(6, 6, 9, 0.96) 100%);
+  border: 1px solid rgba(232, 230, 225, 0.1);
+}
+
+/* Private Diary — Smoked Ash Noir Film Paper (DEFAULT) */
+.film-paper-dark {
+  background-color: #090a0d;
+  background-image:
+    radial-gradient(ellipse at 85% 12%, rgba(147, 168, 188, 0.06), transparent 55%),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 30px,
+      rgba(232, 230, 225, 0.06) 30px,
+      rgba(232, 230, 225, 0.06) 31px
+    );
+  color: #e8e6e1;
+  border: 1px solid rgba(232, 230, 225, 0.15);
+  box-shadow: 0 18px 42px -22px rgba(0, 0, 0, 0.92);
+}
+
+/* Private Diary — Weathered Ash-Grey Vintage Paper (ALT) */
+.film-paper-light {
+  background-color: #bdb8ae;
+  background-image:
+    radial-gradient(ellipse at top right, rgba(255, 255, 255, 0.22), transparent 62%),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 30px,
+      rgba(28, 25, 23, 0.15) 30px,
+      rgba(28, 25, 23, 0.15) 31px
+    );
+  color: #161513;
+  border: 1px solid rgba(22, 21, 19, 0.35);
+  box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.9);
+}
+
+.film-paper-corner {
+  background: linear-gradient(225deg, rgba(0, 0, 0, 0.42) 0%, rgba(232, 230, 225, 0.1) 48%, transparent 52%);
+}
+
+/* Luminous glowing thread connecting diary paper sheets (pure GPU stroke animation, no heavy SVG blur filter!) */
+.diary-glow-line {
+  background: linear-gradient(
+    to bottom,
+    rgba(232, 230, 225, 0.2),
+    rgba(147, 168, 188, 0.95),
+    rgba(232, 230, 225, 0.2)
+  );
+  box-shadow: 0 0 10px rgba(147, 168, 188, 0.65), 0 0 20px rgba(232, 230, 225, 0.28);
+}
+
+.diary-glow-node {
+  background: #f5f4f0;
+  box-shadow: 0 0 0 3px rgba(147, 168, 188, 0.22), 0 0 14px rgba(232, 230, 225, 0.78);
+}
+
+.card-month-finale {
+  border-color: rgba(232, 230, 225, 0.42) !important;
+  box-shadow: 0 0 22px rgba(147, 168, 188, 0.18), 0 18px 40px -22px rgba(0, 0, 0, 0.95);
+}
+
+@keyframes monogramDraw {
+  0% { stroke-dashoffset: 220; opacity: 0.25; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+
+@keyframes fadeInSoft {
+  from { opacity: 0; transform: translate3d(0, 5px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes pathDashFlow {
+  0% { stroke-dashoffset: 28; }
+  100% { stroke-dashoffset: 0; }
+}
+
+@keyframes soulFloat {
+  0%, 100% { transform: translate3d(0, 0px, 0) rotate(-1deg); }
+  50% { transform: translate3d(0, -6px, 0) rotate(1deg); }
+}
+
+@keyframes rainFall {
+  0% { transform: translate3d(0, -90px, 0) rotate(3deg); opacity: 0; }
+  12% { opacity: 0.48; }
+  85% { opacity: 0.36; }
+  100% { transform: translate3d(-26px, 390px, 0) rotate(3deg); opacity: 0; }
+}
+
+@keyframes slowSpin {
+  from { rotate: 0deg; }
+  to { rotate: 360deg; }
+}
+
+.animate-monogram-draw {
+  stroke-dasharray: 220;
+  animation: monogramDraw 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-fade-soft {
+  animation: fadeInSoft 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-treasure-dash {
+  animation: pathDashFlow 2.8s linear infinite;
+}
+
+.animate-soul-float {
+  animation: soulFloat 6.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-rain-fall {
+  animation: rainFall 1.35s linear infinite;
+  will-change: transform;
+}
+
+.animate-rain-fall-slow {
+  animation: rainFall 2.1s linear infinite;
+  will-change: transform;
+}
+
+.animate-slow-spin {
+  animation: slowSpin 26s linear infinite;
+  will-change: transform;
+}
+
+.rain-paused {
+  animation-play-state: paused !important;
+}
+
+@keyframes sigilFloat {
+  0%, 100% { transform: translate3d(0, 10px, 0) rotate(-1.2deg) scale(1); }
+  50% { transform: translate3d(0, -14px, 0) rotate(1.2deg) scale(1.03); }
+}
+
+.animate-sigil-float {
+  animation: sigilFloat 5.2s ease-in-out infinite;
+  will-change: transform;
+}

@@ -300,3 +300,35 @@ html[lang="en"] .emoji-input-native {
   animation: sigilFloat 5.2s ease-in-out infinite;
   will-change: transform;
 }
+
+/* Hide any injected "Powered by Netlify" drawer, badge, or iframe */
+iframe[src*="netlify"],
+iframe[id*="netlify" i],
+iframe[class*="netlify" i],
+iframe[title*="netlify" i],
+#netlify-drawer,
+.netlify-drawer,
+[id*="netlify-drawer" i],
+[class*="netlify-drawer" i],
+[data-netlify-drawer],
+#netlify-identity-widget,
+.netlify-badge,
+[id*="netlify-badge" i],
+[class*="netlify-badge" i],
+netlify-drawer,
+netlify-widget,
+a[href*="netlify.com/powered-by"],
+a[href*="app.netlify.com"][aria-label*="netlify" i] {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  max-width: 0 !important;
+  max-height: 0 !important;
+  overflow: hidden !important;
+  position: fixed !important;
+  inset: -9999px !important;
+}
+

@@ -124,25 +124,50 @@ export const GoogleGatePage: React.FC<GoogleGatePageProps> = ({
   };
 
   return (
-    <main className="isolate relative flex min-h-[100dvh] w-full flex-col items-center justify-center overflow-hidden bg-[#020203] px-4 py-10 text-[#E8E6E1]">
-      {/* Smooth RAM-cached noir ambient video background */}
+    <main className="isolate relative flex min-h-[100dvh] w-full flex-col items-center justify-center overflow-hidden bg-[#020203] px-0 py-10 text-[#E8E6E1] sm:px-4">
+      {/* Smooth RAM-cached noir ambient video background with instant poster */}
       <AmbientVideo
         src={MEDIA.blossomVideo}
         poster={MEDIA.blossomPoster}
         preload="auto"
-        className="absolute inset-0 h-full w-full object-cover opacity-55"
+        className="absolute inset-0 h-full w-full object-cover opacity-75"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#020203]/72 via-[#020203]/62 to-[#020203]/92"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#020203]/52 via-[#020203]/46 to-[#020203]/82"
       />
+
+      {/* Atmospheric drifting poetry lines framing the sign-in screen */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none relative z-[4] mb-5 w-[92%] max-w-lg px-2 text-center select-none sm:mb-6"
+      >
+        <p
+          dir="auto"
+          className="font-poetry text-[17px] leading-[2] text-[#F5F4F0]/90 drop-shadow-[0_2px_18px_rgba(0,0,0,0.95)] sm:text-xl sm:leading-[2.1]"
+        >
+          {lang === 'ar' ? (
+            <>
+              أَكتُبُ لِنَفسي أَحرُفاً مَخفِيَّة
+              <br />
+              وَأَرى سَناها كَالشُّموسِ مُضِيَّة
+            </>
+          ) : (
+            <>
+              I write in secret, words meant for my eyes,
+              <br />
+              Their quiet fire outshining morning skies.
+            </>
+          )}
+        </p>
+      </div>
 
       {/* Minimal language toggle */}
       <button
         type="button"
         onClick={onToggleLang}
         aria-label="Toggle language"
-        className="font-ui absolute top-4 end-4 z-20 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#E8E6E1]/18 bg-[#050507]/85 px-2.5 text-[11px] font-medium text-[#C8CAD2] transition-colors hover:border-[#E8E6E1]/50 hover:text-white"
+        className="font-ui absolute top-4 end-4 z-20 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-[#E8E6E1]/24 bg-[#050507]/85 px-3 text-xs font-medium text-[#E8E6E1] transition-colors hover:border-[#E8E6E1]/55 hover:text-white"
       >
         <Globe className="h-3.5 w-3.5 text-[#93A8BC]" />
         <span>{lang === 'ar' ? 'EN' : 'عربي'}</span>
@@ -161,10 +186,10 @@ export const GoogleGatePage: React.FC<GoogleGatePageProps> = ({
         />
       </div>
 
-      {/* Mandatory Google-Only Gate Card */}
+      {/* Mandatory Google-Only Gate Card — comfortable 92% width on phones */}
       <section
         aria-label={lang === 'ar' ? 'تسجيل الدخول بحساب Google' : 'Sign in with Google'}
-        className="noir-panel animate-fade-soft relative z-10 w-full max-w-md overflow-hidden rounded-2xl p-5 shadow-2xl sm:p-8"
+        className="noir-panel animate-fade-soft relative z-10 w-[92%] max-w-md overflow-hidden rounded-2xl p-6 shadow-2xl sm:w-full sm:p-8"
       >
         {/* Subtle architectural corner ticks */}
         <span
@@ -207,7 +232,7 @@ export const GoogleGatePage: React.FC<GoogleGatePageProps> = ({
             {lang === 'ar' ? 'SHADOWS & PAPER' : 'الظلال والورق'}
           </p>
 
-          <p className="font-poetry mt-5 max-w-xs text-base leading-relaxed text-[#E2E0DA]">
+          <p className="font-poetry mt-4 max-w-sm text-lg leading-relaxed text-[#E2E0DA] sm:mt-5">
             {lang === 'ar'
               ? 'تفرُّدي يَزِنُهُ قلمي ولا يُقاس'
               : 'My uniqueness is weighed by my pen, beyond measure.'}
@@ -215,21 +240,21 @@ export const GoogleGatePage: React.FC<GoogleGatePageProps> = ({
 
           <div className="my-5 h-px w-full bg-gradient-to-r from-transparent via-[#E8E6E1]/18 to-transparent" />
 
-          <p className="font-ui text-xs leading-relaxed text-[#A6A9B3]">
+          <p className="font-ui text-sm leading-relaxed text-[#B6B9C4]">
             {lang === 'ar'
               ? 'للدخول إلى سِجلّ ومشاركة يومياتك مع الجميع حول العالم، يجب تسجيل الدخول بحساب Google فقط.'
               : 'To enter Sijill and share entries with everyone worldwide, please sign in with Google.'}
           </p>
 
-          <div className="mt-5 w-full space-y-2.5">
+          <div className="mt-6 w-full space-y-3">
             <button
               type="button"
               onClick={() => void handleGooglePopup()}
               disabled={loading || redirecting}
-              className="font-ui flex h-12 w-full cursor-pointer items-center justify-center gap-3 rounded-xl bg-white px-4 text-sm font-semibold text-[#1F1F1F] transition-colors hover:bg-[#F1F1F1] disabled:cursor-not-allowed disabled:opacity-65"
+              className="font-ui flex h-[54px] w-full cursor-pointer items-center justify-center gap-3 rounded-xl bg-white px-5 text-[15px] font-semibold text-[#1F1F1F] transition-colors hover:bg-[#F1F1F1] disabled:cursor-not-allowed disabled:opacity-65"
             >
               {loading || redirecting ? (
-                <Loader2 className="h-4.5 w-4.5 animate-spin text-[#1F1F1F]" />
+                <Loader2 className="h-5 w-5 animate-spin text-[#1F1F1F]" />
               ) : (
                 <GoogleGIcon />
               )}
@@ -249,9 +274,9 @@ export const GoogleGatePage: React.FC<GoogleGatePageProps> = ({
                 href={standaloneUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-ui flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-[#E8E6E1]/16 bg-[#050507] px-3 text-[11px] font-medium text-[#B8BAC2] transition-colors hover:border-[#93A8BC] hover:text-[#E8E6E1]"
+                className="font-ui flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#E8E6E1]/20 bg-[#050507] px-4 text-xs font-medium text-[#D2D5DD] transition-colors hover:border-[#93A8BC] hover:text-white"
               >
-                <ExternalLink className="h-3.5 w-3.5 text-[#93A8BC]" />
+                <ExternalLink className="h-4 w-4 text-[#93A8BC]" />
                 <span>
                   {lang === 'ar'
                     ? 'فتح في نافذة مستقلة لتسجيل الدخول'
@@ -263,9 +288,9 @@ export const GoogleGatePage: React.FC<GoogleGatePageProps> = ({
                 type="button"
                 onClick={() => void handleGoogleRedirect()}
                 disabled={loading || redirecting}
-                className="font-ui flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E8E6E1]/16 bg-[#050507] px-3 text-[11px] font-medium text-[#B8BAC2] transition-colors hover:border-[#93A8BC] hover:text-[#E8E6E1] disabled:opacity-50"
+                className="font-ui flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E8E6E1]/20 bg-[#050507] px-4 text-xs font-medium text-[#D2D5DD] transition-colors hover:border-[#93A8BC] hover:text-white disabled:opacity-50"
               >
-                <ExternalLink className="h-3.5 w-3.5 text-[#93A8BC]" />
+                <ExternalLink className="h-4 w-4 text-[#93A8BC]" />
                 <span>
                   {lang === 'ar'
                     ? 'الدخول عبر إعادة توجيه Google'
@@ -281,7 +306,7 @@ export const GoogleGatePage: React.FC<GoogleGatePageProps> = ({
             </p>
           )}
 
-          <div className="font-ui mt-5 flex items-start gap-2 rounded-xl border border-[#93A8BC]/22 bg-[#050507]/90 p-3 text-start text-[11px] leading-relaxed text-[#BFC2CB]">
+          <div className="font-ui mt-5 flex items-start gap-2.5 rounded-xl border border-[#93A8BC]/22 bg-[#050507]/90 p-3.5 text-start text-xs leading-relaxed text-[#C4C7D0]">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#93A8BC]" />
             <span>
               {lang === 'ar'

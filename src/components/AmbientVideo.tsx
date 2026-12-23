@@ -8,10 +8,60 @@ interface AmbientVideoProps {
   preload?: 'none' | 'metadata' | 'auto';
 }
 
-// Shared in-memory Blob cache so all looping videos play 100% from RAM with
-// zero network range-request stalls or loop-boundary freezes.
+// Shared in-memory Blob cache with ref-counted LRU eviction so looping videos
+// play smoothly from RAM without bloating phone memory.
 const blobUrlCache = new Map<string, string>();
+const blobRefCounts = new Map<string, number>();
 const inflightCache = new Map<string, Promise<string>>();
+
+function isMobileOrLowMemory(): boolean {
+  if (typeof window === 'undefined') return false;
+  const nav = navigator as Navigator & {
+    deviceMemory?: number;
+    connection?: { saveData?: boolean; effectiveType?: string };
+  };
+  if (nav.connection?.saveData) return true;
+  if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 4) return true;
+  if (nav.connection?.effectiveType && /2g|3g/.test(nav.connection.effectiveType)) return true;
+  return window.innerWidth < 768;
+}
+
+function getMaxBlobCacheSize(): number {
+  return isMobileOrLowMemory() ? 5 : 18;
+}
+
+function retainBlobUrl(src: string): void {
+  if (!isCacheableUrl(src)) return;
+  blobRefCounts.set(src, (blobRefCounts.get(src) || 0) + 1);
+  // Touch LRU order
+  const existing = blobUrlCache.get(src);
+  if (existing) {
+    blobUrlCache.delete(src);
+    blobUrlCache.set(src, existing);
+  }
+}
+
+function releaseBlobUrl(src: string): void {
+  if (!isCacheableUrl(src)) return;
+  const next = Math.max(0, (blobRefCounts.get(src) || 0) - 1);
+  blobRefCounts.set(src, next);
+  evictUnusedBlobs();
+}
+
+function evictUnusedBlobs(): void {
+  const max = getMaxBlobCacheSize();
+  if (blobUrlCache.size <= max) return;
+  for (const [key, objectUrl] of blobUrlCache.entries()) {
+    if (blobUrlCache.size <= max) break;
+    if ((blobRefCounts.get(key) || 0) > 0) continue;
+    blobUrlCache.delete(key);
+    try {
+      URL.revokeObjectURL(objectUrl);
+    } catch {
+      // ignore revoke errors
+    }
+  }
+}
 
 // Shared global gesture-unlock registry so the very first tap/scroll/click
 // anywhere on mobile Safari/Chrome unlocks every mounted video at once.
@@ -70,7 +120,12 @@ function isCacheableUrl(src: string): boolean {
 function loadVideoIntoMemory(src: string): Promise<string> {
   if (!src) return Promise.resolve(src);
   const cached = blobUrlCache.get(src);
-  if (cached) return Promise.resolve(cached);
+  if (cached) {
+    // Bump LRU recency
+    blobUrlCache.delete(src);
+    blobUrlCache.set(src, cached);
+    return Promise.resolve(cached);
+  }
 
   if (!isCacheableUrl(src)) return Promise.resolve(src);
 
@@ -86,6 +141,7 @@ function loadVideoIntoMemory(src: string): Promise<string> {
       if (!blob || blob.size === 0) throw new Error('Empty video blob');
       const objectUrl = URL.createObjectURL(blob);
       blobUrlCache.set(src, objectUrl);
+      evictUnusedBlobs();
       inflightCache.delete(src);
       return objectUrl;
     })
@@ -99,9 +155,9 @@ function loadVideoIntoMemory(src: string): Promise<string> {
 }
 
 /**
- * Immediately warms priority videos into RAM, then quietly preloads remaining
- * site videos in a throttled 3-worker pool so every backdrop starts instantly
- * from memory with zero lag or buffering pauses across all devices.
+ * Immediately warms priority videos into RAM. On desktop/tablet it also quietly
+ * preloads remaining scenes; on phones/low-RAM devices it keeps memory lean by
+ * caching only active core clips and loading other scenes on tap/hover.
  */
 export function preloadAmbientVideos(
   priorityUrls: string[],
@@ -109,16 +165,17 @@ export function preloadAmbientVideos(
 ): void {
   if (typeof window === 'undefined') return;
 
+  const lowMem = isMobileOrLowMemory();
+  const priorityTargets = lowMem ? priorityUrls.slice(0, 2) : priorityUrls;
+
   const uniquePriority = Array.from(
-    new Set(priorityUrls.filter((u) => isCacheableUrl(u) && !blobUrlCache.has(u)))
+    new Set(priorityTargets.filter((u) => isCacheableUrl(u) && !blobUrlCache.has(u)))
   );
 
-  // Tier 1: Start priority clips immediately so first-paint hero & active stage never stall
   const priorityTasks = uniquePriority.map((url) => loadVideoIntoMemory(url));
 
-  // Respect explicit Save-Data preference for non-priority background prefetch
-  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-  if (conn?.saveData || backgroundUrls.length === 0) return;
+  // Keep phone RAM & mobile bandwidth free for active videos
+  if (lowMem || backgroundUrls.length === 0) return;
 
   const prioritySet = new Set(priorityUrls);
   const queue = Array.from(
@@ -146,7 +203,6 @@ export function preloadAmbientVideos(
     }
   };
 
-  // Start background queue right after core clips settle (or max 500ms)
   let started = false;
   const triggerPool = () => {
     if (started) return;
@@ -216,20 +272,27 @@ export const AmbientVideo: React.FC<AmbientVideoProps> = memo(({
 
   // Resolve same-origin video into RAM Blob cache while letting playback begin immediately
   useEffect(() => {
+    retainBlobUrl(src);
     pendingBlobRef.current = null;
     const cached = blobUrlCache.get(src);
     if (cached) {
       hasFrameRef.current = true;
       setHasFrame(true);
       setResolvedSrc(cached);
-      return;
+      return () => {
+        releaseBlobUrl(src);
+      };
     }
 
     hasFrameRef.current = false;
     setHasFrame(false);
     setResolvedSrc(src);
 
-    if (!isCacheableUrl(src)) return;
+    if (!isCacheableUrl(src)) {
+      return () => {
+        releaseBlobUrl(src);
+      };
+    }
 
     let cancelled = false;
     loadVideoIntoMemory(src).then((blobUrl) => {
@@ -247,6 +310,7 @@ export const AmbientVideo: React.FC<AmbientVideoProps> = memo(({
 
     return () => {
       cancelled = true;
+      releaseBlobUrl(src);
     };
   }, [src]);
 
@@ -506,13 +570,17 @@ export const AmbientVideo: React.FC<AmbientVideoProps> = memo(({
 
   return (
     <>
-      {poster && !hasFrame && (
+      {poster && (
         <img
           src={poster}
           alt=""
           aria-hidden="true"
+          loading="eager"
           decoding="async"
-          className={`pointer-events-none select-none ${className}`}
+          fetchPriority="high"
+          className={`gpu-layer pointer-events-none select-none transition-opacity duration-300 ${className} ${
+            hasFrame ? '!opacity-0' : ''
+          }`}
         />
       )}
       <video
@@ -529,7 +597,9 @@ export const AmbientVideo: React.FC<AmbientVideoProps> = memo(({
         draggable={false}
         preload="auto"
         aria-hidden="true"
-        className={`gpu-layer pointer-events-none select-none will-change-transform ${className}`}
+        className={`gpu-layer pointer-events-none select-none will-change-transform transition-opacity duration-200 ${className} ${
+          hasFrame || !poster ? '' : '!opacity-0'
+        }`}
       />
     </>
   );

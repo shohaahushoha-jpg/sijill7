@@ -28,6 +28,7 @@ import { PrivateDiaryView } from './components/PrivateDiaryView';
 import { AccountView } from './components/AccountView';
 import { AccountModal } from './components/AccountModal';
 import { GoogleGatePage } from './components/GoogleGatePage';
+import { InAppBrowserBanner } from './components/InAppBrowserBanner';
 import { AdminModal } from './components/AdminModal';
 import { AppleEmoji } from './components/AppleEmoji';
 import { preloadAmbientVideos } from './components/AmbientVideo';
@@ -1373,11 +1374,14 @@ export default function App() {
 
   if (!authUser) {
     return (
-      <GoogleGatePage
-        lang={lang}
-        onToggleLang={handleToggleLanguage}
-        onSignedIn={handleSignedIn}
-      />
+      <div className="relative min-h-[100dvh] bg-[#020203]">
+        <InAppBrowserBanner lang={lang} />
+        <GoogleGatePage
+          lang={lang}
+          onToggleLang={handleToggleLanguage}
+          onSignedIn={handleSignedIn}
+        />
+      </div>
     );
   }
 
@@ -1385,6 +1389,7 @@ export default function App() {
     <div className="relative min-h-screen bg-[#020203] text-[#E8E6E1]">
       <BootLoader visible={bootLoading} />
       <WatermarkS />
+      <InAppBrowserBanner lang={lang} />
 
       {/* Ultra-slim Void Obsidian Top Bar (no heavy backdrop blur for 60fps scroll) */}
       <header className="sticky top-0 z-30 border-b border-[#E8E6E1]/10 bg-[#020203]/95">

@@ -151,7 +151,6 @@ export const FeedView: React.FC<FeedViewProps> = ({
 
   const [shareOpen, setShareOpen] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
-  const [mobileSection, setMobileSection] = useState<'wall' | 'studio'>('wall');
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
@@ -305,10 +304,9 @@ export const FeedView: React.FC<FeedViewProps> = ({
   };
 
   return (
-    <div className="mx-auto grid w-full grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,1.16fr)_minmax(290px,0.92fr)] lg:grid-cols-[minmax(0,1.25fr)_minmax(350px,0.9fr)] lg:gap-5">
-      {/* Primary Column: Hero + Mobile Switcher + Composer + Toolbar + Real Public Feed */}
-      <div className="min-w-0 space-y-3.5 sm:space-y-4">
-        {/* First-viewport cinematic showcase blending the looping video + all uploaded images */}
+    <div className="mx-auto flex w-full flex-col gap-5 md:grid md:grid-cols-[minmax(0,1.16fr)_minmax(290px,0.92fr)] md:items-start md:gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(350px,0.9fr)]">
+      {/* Row 1 on Mobile & Col 1 Top on iPad/Laptop: Hero Showcase */}
+      <div className="min-w-0 md:col-start-1 md:row-start-1">
         <HeroShowcase
           lang={lang}
           streakDays={profile.streaks.publicStreak}
@@ -316,34 +314,37 @@ export const FeedView: React.FC<FeedViewProps> = ({
           onShareClick={() => setShareOpen(true)}
           onGoDiary={onGoDiary}
         />
+      </div>
 
-        {/* Phone-only clean switcher so Feed & Poetry Cinema Studio never stack clumsily */}
-        <div className="font-ui grid grid-cols-2 gap-1 rounded-xl border border-[#E8E6E1]/14 bg-[#07070A] p-1 md:hidden">
-          <button
-            type="button"
-            onClick={() => setMobileSection('wall')}
-            className={`h-8 cursor-pointer rounded-lg text-xs font-medium transition-colors ${
-              mobileSection === 'wall'
-                ? 'bg-[#E8E6E1] text-[#020203]'
-                : 'text-[#848791] hover:text-[#E8E6E1]'
-            }`}
-          >
-            {lang === 'ar' ? 'الحائط والمنشورات' : 'Public Wall'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMobileSection('studio')}
-            className={`h-8 cursor-pointer rounded-lg text-xs font-medium transition-colors ${
-              mobileSection === 'studio'
-                ? 'bg-[#E8E6E1] text-[#020203]'
-                : 'text-[#848791] hover:text-[#E8E6E1]'
-            }`}
-          >
-            {lang === 'ar' ? 'استوديو الشعر والفيديو' : 'Poetry Cinema'}
-          </button>
+      {/* Row 2 on Mobile & Sticky Col 2 on iPad/Laptop: Poetry Video Cinema (always visible, never hidden) */}
+      <aside className="min-w-0 space-y-5 md:sticky md:top-[68px] md:col-start-2 md:row-span-2 md:row-start-1 md:space-y-4">
+        <SilentEyeShowcase lang={lang} onToast={onCopied} />
+
+        <div className="relative flex h-14 items-center justify-between overflow-hidden rounded-xl border border-[#E8E6E1]/10 bg-[#040406] px-4">
+          <img
+            src={MEDIA.flameWalker}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 start-0 h-full w-44 object-cover opacity-[0.2] grayscale contrast-125"
+          />
+          <img
+            src={MEDIA.vinyl}
+            alt=""
+            aria-hidden="true"
+            className="blend-screen animate-slow-spin pointer-events-none absolute -end-6 top-1/2 h-24 w-24 -translate-y-1/2 object-contain opacity-[0.16]"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-[#040406]/85 to-[#040406]/70" />
+          <span className="font-cinema relative z-10 text-xs italic text-[#8E919B]">
+            {lang === 'ar'
+              ? '«كل يومٍ يُكتب… يبقى أثراً لا يمحوه النسيان.»'
+              : '“Every written day remains a trace oblivion cannot erase.”'}
+          </span>
         </div>
+      </aside>
 
-        <div className={`space-y-3.5 sm:space-y-4 ${mobileSection === 'wall' ? 'block' : 'hidden md:block'}`}>
+      {/* Row 3 on Mobile & Col 1 Below Hero on iPad/Laptop: Composer + Toolbar + Public Feed */}
+      <div className="min-w-0 space-y-5 md:col-start-1 md:row-start-2 md:space-y-4">
+        <div className="space-y-5 md:space-y-4">
 
         {/* Compact Restore Grace Banner */}
         {profile.streaks.publicRestore ? (
@@ -818,36 +819,6 @@ export const FeedView: React.FC<FeedViewProps> = ({
         )}
         </div>
       </div>
-
-      {/* Secondary Sticky Studio Column (iPad & Laptop side-by-side; dedicated tab on Phone) */}
-      <aside
-        className={`min-w-0 space-y-4 md:sticky md:top-[68px] ${
-          mobileSection === 'studio' ? 'block' : 'hidden md:block'
-        }`}
-      >
-        <SilentEyeShowcase lang={lang} onToast={onCopied} />
-
-        <div className="relative flex h-14 items-center justify-between overflow-hidden rounded-xl border border-[#E8E6E1]/10 bg-[#040406] px-4">
-          <img
-            src={MEDIA.flameWalker}
-            alt=""
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 start-0 h-full w-44 object-cover opacity-[0.2] grayscale contrast-125"
-          />
-          <img
-            src={MEDIA.vinyl}
-            alt=""
-            aria-hidden="true"
-            className="blend-screen animate-slow-spin pointer-events-none absolute -end-6 top-1/2 h-24 w-24 -translate-y-1/2 object-contain opacity-[0.16]"
-          />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-[#040406]/85 to-[#040406]/70" />
-          <span className="font-cinema relative z-10 text-xs italic text-[#8E919B]">
-            {lang === 'ar'
-              ? '«كل يومٍ يُكتب… يبقى أثراً لا يمحوه النسيان.»'
-              : '“Every written day remains a trace oblivion cannot erase.”'}
-          </span>
-        </div>
-      </aside>
 
       <ShareCardModal
         open={shareOpen}

@@ -125,10 +125,12 @@ html[lang="en"] .emoji-input-native {
   font-variant-numeric: tabular-nums;
 }
 
-/* Lightweight GPU layer helpers for silky 60fps scrolling */
+/* Lightweight GPU layer helpers for silky 60fps scrolling & video playback */
 .gpu-layer {
   transform: translate3d(0, 0, 0);
+  -webkit-transform: translate3d(0, 0, 0);
   backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 
 .card-smooth {

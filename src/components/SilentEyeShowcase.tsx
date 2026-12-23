@@ -25,9 +25,14 @@ import {
   downloadBlobFile,
   exportPoetryVideo,
   isExportAbortError,
+  isIOSOrIPadOS,
+  isTouchMobileOrTablet,
   prepareRawVideoDownload,
+  prepareShareableVideo,
+  sharePrebuiltVideoFile,
   shareVideoFile,
   type ExportedVideoResult,
+  type ReadyShareVideo,
 } from '../lib/videoExport';
 import { AmbientVideo, warmupAmbientVideo } from './AmbientVideo';
 import { AppleEmojiTextarea, AppleText } from './AppleEmoji';
@@ -198,6 +203,14 @@ export const SilentEyeShowcase: React.FC<SilentEyeShowcaseProps> = ({ lang, onTo
   const [exportedVideo, setExportedVideo] = useState<ExportedVideoResult | null>(null);
   const [rawDownloading, setRawDownloading] = useState(false);
   const exportAbortRef = useRef<AbortController | null>(null);
+  const exportedUrlRef = useRef<string | null>(null);
+  const readyMediaRef = useRef<ReadyShareVideo | null>(null);
+  const [quickSaving, setQuickSaving] = useState(false);
+
+  const scheduleRevokeUrl = (url?: string | null) => {
+    if (!url) return;
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
 
   const handleCancelExport = () => {
     exportAbortRef.current?.abort();
@@ -209,19 +222,27 @@ export const SilentEyeShowcase: React.FC<SilentEyeShowcaseProps> = ({ lang, onTo
   const closeExportModal = () => {
     handleCancelExport();
     setExportedVideo((prev) => {
-      if (prev?.url) URL.revokeObjectURL(prev.url);
+      if (prev?.url) {
+        scheduleRevokeUrl(prev.url);
+      }
+      exportedUrlRef.current = null;
       return null;
     });
   };
 
   useEffect(() => {
+    exportedUrlRef.current = exportedVideo?.url ?? null;
+  }, [exportedVideo?.url]);
+
+  useEffect(() => {
     return () => {
       exportAbortRef.current?.abort();
-      if (exportedVideo?.url) {
-        URL.revokeObjectURL(exportedVideo.url);
+      if (exportedUrlRef.current) {
+        URL.revokeObjectURL(exportedUrlRef.current);
+        exportedUrlRef.current = null;
       }
     };
-  }, [exportedVideo?.url]);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -248,6 +269,68 @@ export const SilentEyeShowcase: React.FC<SilentEyeShowcaseProps> = ({ lang, onTo
 
   const usingGalleryBackdrop =
     selectedVideoKey === 'customGallery' && Boolean(galleryUrl) && Boolean(galleryMeta);
+
+  const isGalleryImageBackdrop = usingGalleryBackdrop && galleryMeta?.kind === 'image';
+  const activeVideoCacheKey = usingGalleryBackdrop
+    ? galleryMeta?.kind === 'video'
+      ? `gallery:${galleryMeta.name}:${galleryUrl || ''}`
+      : ''
+    : `preset:${currentPresetVideo.key}`;
+
+  // Pre-warm the active video as a clean MP4 File in RAM so tapping "Save to Device"
+  // opens the native iPhone/iPad/Android Save-to-Photos sheet synchronously in 1 tap.
+  useEffect(() => {
+    if (!activeVideoCacheKey || isGalleryImageBackdrop) {
+      readyMediaRef.current = null;
+      return;
+    }
+    if (readyMediaRef.current?.key === activeVideoCacheKey) return;
+
+    const controller = new AbortController();
+    let cancelled = false;
+    const isGalleryVideo = usingGalleryBackdrop && galleryMeta?.kind === 'video';
+    const baseName = isGalleryVideo ? `sijill-video` : `sijill-${currentPresetVideo.key}`;
+
+    const warmup = async () => {
+      try {
+        const sourceBlob = isGalleryVideo
+          ? await getCustomMediaBlob(CUSTOM_BACKDROP_BLOB_KEY)
+          : null;
+        if (cancelled) return;
+        const src = isGalleryVideo && galleryUrl ? galleryUrl : currentPresetVideo.src;
+        const prepared = await prepareShareableVideo(
+          activeVideoCacheKey,
+          src,
+          baseName,
+          sourceBlob,
+          controller.signal
+        );
+        if (!cancelled) {
+          readyMediaRef.current = prepared;
+        }
+      } catch {
+        // Ignore silent pre-warm failures; button falls back cleanly on tap
+      }
+    };
+
+    const timer = window.setTimeout(() => {
+      void warmup();
+    }, 180);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    activeVideoCacheKey,
+    currentPresetVideo.key,
+    currentPresetVideo.src,
+    galleryMeta?.kind,
+    galleryUrl,
+    isGalleryImageBackdrop,
+    usingGalleryBackdrop,
+  ]);
 
   const activePoem = customPoem.trim()
     ? customPoem
@@ -525,18 +608,20 @@ export const SilentEyeShowcase: React.FC<SilentEyeShowcaseProps> = ({ lang, onTo
       }
 
       setExportedVideo((prev) => {
-        if (prev?.url) URL.revokeObjectURL(prev.url);
+        if (prev?.url) scheduleRevokeUrl(prev.url);
         return result;
       });
 
-      // On laptops/desktops trigger immediate file download too; modal stays open for one-tap mobile/iPad save
-      const isTouchMobile =
-        typeof navigator !== 'undefined' &&
-        (/iPad|iPhone|iPod|Android/i.test(navigator.userAgent || '') ||
-          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
-      if (!isTouchMobile) {
-        downloadBlobFile(result.url, result.fileName);
+      // On laptops/desktops trigger immediate file download too; on phone/iPad show clear toast and keep Save modal ready
+      if (!isTouchMobileOrTablet()) {
+        downloadBlobFile(result.url, result.fileName, result.mimeType);
         onToast?.(t(lang, 'toastVideoDownloaded'));
+      } else {
+        onToast?.(
+          lang === 'ar'
+            ? 'الفيديو جاهز! اضغط زر الحفظ بالأسفل لتنزيله داخل جهازك.'
+            : 'Video ready! Tap Save below to download it to your device.'
+        );
       }
     } catch (err) {
       if (!isExportAbortError(err) && !controller.signal.aborted) {
@@ -562,23 +647,28 @@ export const SilentEyeShowcase: React.FC<SilentEyeShowcaseProps> = ({ lang, onTo
       if (controller.signal.aborted) return;
 
       const src = isGalleryVideo && galleryUrl ? galleryUrl : currentPresetVideo.src;
-      const result = await prepareRawVideoDownload(src, sourceBlob, controller.signal);
+      const preferredName = isGalleryVideo
+        ? `sijill-gallery-${Date.now()}`
+        : `sijill-${currentPresetVideo.key}`;
+      const result = await prepareRawVideoDownload(src, sourceBlob, controller.signal, preferredName);
       if (controller.signal.aborted) {
         URL.revokeObjectURL(result.url);
         return;
       }
 
       setExportedVideo((prev) => {
-        if (prev?.url) URL.revokeObjectURL(prev.url);
+        if (prev?.url) scheduleRevokeUrl(prev.url);
         return result;
       });
-      const isTouchMobile =
-        typeof navigator !== 'undefined' &&
-        (/iPad|iPhone|iPod|Android/i.test(navigator.userAgent || '') ||
-          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
-      if (!isTouchMobile) {
-        downloadBlobFile(result.url, result.fileName);
+      if (!isTouchMobileOrTablet()) {
+        downloadBlobFile(result.directHttpUrl || result.url, result.fileName, result.mimeType);
         onToast?.(t(lang, 'toastVideoDownloaded'));
+      } else {
+        onToast?.(
+          lang === 'ar'
+            ? 'الفيديو جاهز! اضغط زر الحفظ بالأسفل لتنزيله داخل جهازك.'
+            : 'Video ready! Tap Save below to download it to your device.'
+        );
       }
     } catch (err) {
       if (!isExportAbortError(err) && !controller.signal.aborted) {
@@ -592,22 +682,162 @@ export const SilentEyeShowcase: React.FC<SilentEyeShowcaseProps> = ({ lang, onTo
     }
   };
 
-  const handleShareOrSaveExport = async () => {
-    if (!exportedVideo) return;
-    const status = await shareVideoFile(
-      exportedVideo.blob,
-      exportedVideo.fileName,
-      lang === 'ar' ? 'سِجلّ — فيديو بيت الشعر' : 'Sijill Poetry Video'
-    );
-    if (status === 'shared') {
-      onToast?.(t(lang, 'toastVideoDownloaded'));
+  const handleInstantSaveToDevice = () => {
+    if (quickSaving || rawDownloading || exportProgress !== null || isGalleryImageBackdrop) return;
+    const title = lang === 'ar' ? 'سِجلّ' : 'Sijill';
+    const isGalleryVideo = usingGalleryBackdrop && galleryMeta?.kind === 'video';
+    const directFallbackName = isGalleryVideo
+      ? `sijill-video-${Date.now()}.mp4`
+      : `sijill-${currentPresetVideo.key}.mp4`;
+    const directFallbackUrl = isGalleryVideo && galleryUrl ? galleryUrl : currentPresetVideo.src;
+
+    // Fast path: desktop/laptop immediately downloads straight into Downloads in <1s
+    if (!isTouchMobileOrTablet()) {
+      downloadBlobFile(directFallbackUrl, directFallbackName, 'video/mp4');
+      onToast?.(
+        lang === 'ar'
+          ? 'تم تنزيل الفيديو إلى جهازك مباشرة.'
+          : 'Video downloaded to your device.'
+      );
       return;
     }
-    if (status === 'unsupported') {
-      downloadBlobFile(exportedVideo.url, exportedVideo.fileName);
-      onToast?.(t(lang, 'toastVideoDownloaded'));
+
+    // Ultra-fast mobile/iPad path: pre-warmed File invokes native Save-to-Photos sheet SYNCHRONOUSLY inside tap!
+    const cached = readyMediaRef.current;
+    if (cached && cached.key === activeVideoCacheKey) {
+      void sharePrebuiltVideoFile(cached.file, title).then((status) => {
+        if (status === 'shared') {
+          onToast?.(
+            lang === 'ar'
+              ? 'تم حفظ الفيديو! ستجده الآن كأحدث فيديو في جهازك.'
+              : 'Video saved! You will find it as your latest video.'
+          );
+          return;
+        }
+        if (status === 'unsupported') {
+          // If share sheet is blocked by webview/iframe, download directly via real anchor
+          downloadBlobFile(
+            cached.directHttpUrl || directFallbackUrl,
+            cached.fileName,
+            cached.mimeType
+          );
+          onToast?.(
+            lang === 'ar'
+              ? 'بدأ تنزيل الفيديو مباشرة إلى جهازك.'
+              : 'Direct video download started.'
+          );
+        }
+      });
+      return;
     }
+
+    // If user tapped before pre-warm finished, fetch fast and open Save/Share immediately
+    setQuickSaving(true);
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const sourceBlob = isGalleryVideo
+          ? await getCustomMediaBlob(CUSTOM_BACKDROP_BLOB_KEY)
+          : null;
+        const baseName = isGalleryVideo ? 'sijill-video' : `sijill-${currentPresetVideo.key}`;
+        const prepared = await prepareShareableVideo(
+          activeVideoCacheKey,
+          directFallbackUrl,
+          baseName,
+          sourceBlob,
+          controller.signal
+        );
+        readyMediaRef.current = prepared;
+
+        const status = await sharePrebuiltVideoFile(prepared.file, title);
+        if (status === 'shared') {
+          onToast?.(
+            lang === 'ar'
+              ? 'تم حفظ الفيديو! ستجده الآن كأحدث فيديو في جهازك.'
+              : 'Video saved! You will find it as your latest video.'
+          );
+          return;
+        }
+        if (status === 'cancelled') return;
+
+        // If iOS Safari rejected share because of async fetch, open ready Save modal with 0ms pre-built File
+        const blobUrl = URL.createObjectURL(prepared.blob);
+        setExportedVideo((prev) => {
+          if (prev?.url) scheduleRevokeUrl(prev.url);
+          return {
+            blob: prepared.blob,
+            url: blobUrl,
+            fileName: prepared.fileName,
+            mimeType: prepared.mimeType,
+            ext: prepared.ext,
+            sizeBytes: prepared.blob.size,
+            isFallbackOriginal: true,
+            directHttpUrl: prepared.directHttpUrl,
+            file: prepared.file,
+          };
+        });
+        onToast?.(
+          lang === 'ar'
+            ? 'الفيديو جاهز! اضغط زر «حفظ في الصور» بالأسفل.'
+            : 'Video ready! Tap Save to Photos below.'
+        );
+      } catch {
+        downloadBlobFile(directFallbackUrl, directFallbackName, 'video/mp4');
+        onToast?.(
+          lang === 'ar'
+            ? 'بدأ تنزيل الفيديو مباشرة إلى جهازك.'
+            : 'Direct video download started.'
+        );
+      } finally {
+        setQuickSaving(false);
+      }
+    })();
   };
+
+  const handleShareOrSaveExport = () => {
+    if (!exportedVideo) return;
+    const title = lang === 'ar' ? 'سِجلّ — فيديو بيت الشعر' : 'Sijill Poetry Video';
+    const promise = exportedVideo.file
+      ? sharePrebuiltVideoFile(exportedVideo.file, title)
+      : shareVideoFile(
+          exportedVideo.blob,
+          exportedVideo.fileName,
+          title,
+          exportedVideo.mimeType
+        );
+
+    void promise.then((status) => {
+      if (status === 'shared') {
+        onToast?.(
+          lang === 'ar'
+            ? 'تم حفظ الفيديو! ستجده الآن كأحدث فيديو في جهازك.'
+            : 'Video saved! You will find it as your latest video.'
+        );
+        return;
+      }
+      if (status === 'unsupported') {
+        const targetUrl =
+          exportedVideo.isFallbackOriginal && exportedVideo.directHttpUrl
+            ? exportedVideo.directHttpUrl
+            : exportedVideo.url;
+        downloadBlobFile(targetUrl, exportedVideo.fileName, exportedVideo.mimeType);
+        onToast?.(t(lang, 'toastVideoDownloaded'));
+      }
+    });
+  };
+
+  const canShareExport = useMemo(() => {
+    if (!exportedVideo) return false;
+    return canShareVideoFile(
+      exportedVideo.blob,
+      exportedVideo.fileName,
+      exportedVideo.mimeType,
+      exportedVideo.file
+    );
+  }, [exportedVideo]);
+
+  const directPresetFileName = `sijill-${currentPresetVideo.key}.mp4`;
+  const isAppleTouchDevice = useMemo(() => isIOSOrIPadOS(), []);
 
   return (
     <div className="space-y-2.5">
@@ -718,23 +948,51 @@ export const SilentEyeShowcase: React.FC<SilentEyeShowcaseProps> = ({ lang, onTo
           )}
         </button>
 
+        {!isGalleryImageBackdrop && (
+          <button
+            type="button"
+            onClick={handleInstantSaveToDevice}
+            disabled={quickSaving}
+            className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#E8E6E1] px-2.5 text-[11px] font-semibold text-[#020203] transition-colors hover:bg-white active:scale-[0.99] disabled:cursor-wait disabled:opacity-75"
+          >
+            {quickSaving ? (
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+            ) : (
+              <Download className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span className="truncate">
+              {quickSaving
+                ? lang === 'ar'
+                  ? 'جاري الحفظ...'
+                  : 'Saving...'
+                : lang === 'ar'
+                ? 'حفظ الفيديو في جهازك'
+                : 'Save to Device'}
+            </span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => void handleDownloadWithPoem()}
           disabled={exportProgress !== null}
-          className={`inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#E8E6E1] px-3 text-[11px] font-semibold text-[#020203] transition-colors hover:bg-white disabled:cursor-wait disabled:opacity-75 ${
-            customPoem.trim() ? 'col-span-1' : 'col-span-2'
+          className={`inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[11px] font-medium transition-colors disabled:cursor-wait disabled:opacity-75 ${
+            isGalleryImageBackdrop
+              ? 'col-span-2 bg-[#E8E6E1] font-semibold text-[#020203] hover:bg-white'
+              : 'col-span-1 border border-[#E8E6E1]/22 bg-[#0B0C10] text-[#E8E6E1] hover:border-[#93A8BC] hover:bg-[#111218]'
           }`}
         >
           {exportProgress !== null ? (
             <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
           ) : (
-            <Download className="h-3.5 w-3.5 shrink-0" />
+            <Film className="h-3.5 w-3.5 shrink-0 text-[#93A8BC]" />
           )}
           <span className="truncate">
             {exportProgress !== null
               ? t(lang, 'downloadingVideoProgress', { pct: exportProgress })
-              : t(lang, 'downloadPoetryVideoBtn')}
+              : lang === 'ar'
+              ? 'تحميل مع بيت الشعر'
+              : 'Export with Poem'}
           </span>
         </button>
 
@@ -744,7 +1002,7 @@ export const SilentEyeShowcase: React.FC<SilentEyeShowcaseProps> = ({ lang, onTo
             onClick={handleRestoreDefault}
             title={t(lang, 'resetPoemBtn')}
             aria-label={t(lang, 'resetPoemBtn')}
-            className="inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E8E6E1]/14 bg-[#0B0C10] px-2.5 text-[11px] text-[#9C9EA8] transition-colors hover:border-[#E8E6E1]/40 hover:text-[#FFFFFF]"
+            className="col-span-2 inline-flex h-8.5 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E8E6E1]/14 bg-[#0B0C10] px-2.5 text-[11px] text-[#9C9EA8] transition-colors hover:border-[#E8E6E1]/40 hover:text-[#FFFFFF]"
           >
             <RotateCcw className="h-3 w-3 shrink-0 text-[#93A8BC]" />
             <span className="truncate">{t(lang, 'resetPoemBtn')}</span>
@@ -1181,6 +1439,11 @@ export const SilentEyeShowcase: React.FC<SilentEyeShowcaseProps> = ({ lang, onTo
             <div className="mt-3 overflow-hidden rounded-xl border border-[#E8E6E1]/12 bg-[#020203]">
               <video
                 src={exportedVideo.url}
+                poster={
+                  !(selectedVideoKey === 'customGallery' && galleryMeta?.kind === 'image')
+                    ? currentPresetVideo.poster
+                    : undefined
+                }
                 controls
                 playsInline
                 preload="auto"
@@ -1220,55 +1483,93 @@ export const SilentEyeShowcase: React.FC<SilentEyeShowcaseProps> = ({ lang, onTo
             )}
 
             <div className="font-ui mt-3.5 flex flex-col gap-2">
-              {canShareVideoFile(exportedVideo.blob, exportedVideo.fileName) ? (
+              {canShareExport ? (
                 <>
                   <button
                     type="button"
-                    onClick={() => void handleShareOrSaveExport()}
-                    className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E8E6E1] px-4 text-xs font-semibold text-[#020203] transition-colors hover:bg-white"
+                    onClick={handleShareOrSaveExport}
+                    className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E8E6E1] px-4 text-xs font-semibold text-[#020203] transition-colors hover:bg-white active:scale-[0.99]"
                   >
-                    <Share2 className="h-3.5 w-3.5" />
+                    <Share2 className="h-4 w-4" />
                     <span>
-                      {lang === 'ar' ? 'حفظ الفيديو في الهاتف / المشاركة' : 'Save to Photos / Share'}
+                      {lang === 'ar' ? 'حفظ الفيديو في الصور / الجهاز' : 'Save to Photos / Device'}
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      downloadBlobFile(exportedVideo.url, exportedVideo.fileName);
-                      onToast?.(t(lang, 'toastVideoDownloaded'));
-                    }}
-                    className="flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E8E6E1]/18 bg-[#0B0C10] px-4 text-xs font-medium text-[#E8E6E1] hover:border-[#E8E6E1]/45"
+                  <a
+                    href={
+                      exportedVideo.isFallbackOriginal && exportedVideo.directHttpUrl
+                        ? exportedVideo.directHttpUrl
+                        : exportedVideo.url
+                    }
+                    download={exportedVideo.fileName}
+                    type={exportedVideo.mimeType}
+                    target="_self"
+                    rel="noopener"
+                    onClick={() => onToast?.(t(lang, 'toastVideoDownloaded'))}
+                    className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E8E6E1]/22 bg-[#0B0C10] px-4 text-xs font-medium text-[#E8E6E1] transition-colors hover:border-[#E8E6E1]/50"
                   >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>{lang === 'ar' ? 'تنزيل كملف فيديو' : 'Download Video File'}</span>
-                  </button>
+                    <Download className="h-3.5 w-3.5 text-[#93A8BC]" />
+                    <span>
+                      {lang === 'ar'
+                        ? `تنزيل ملف الفيديو (.${exportedVideo.ext.toUpperCase()})`
+                        : `Download Video File (.${exportedVideo.ext.toUpperCase()})`}
+                    </span>
+                  </a>
                 </>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    downloadBlobFile(exportedVideo.url, exportedVideo.fileName);
-                    onToast?.(t(lang, 'toastVideoDownloaded'));
-                  }}
-                  className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E8E6E1] px-4 text-xs font-semibold text-[#020203] transition-colors hover:bg-white"
+                <a
+                  href={
+                    exportedVideo.isFallbackOriginal && exportedVideo.directHttpUrl
+                      ? exportedVideo.directHttpUrl
+                      : exportedVideo.url
+                  }
+                  download={exportedVideo.fileName}
+                  type={exportedVideo.mimeType}
+                  target="_self"
+                  rel="noopener"
+                  onClick={() => onToast?.(t(lang, 'toastVideoDownloaded'))}
+                  className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E8E6E1] px-4 text-xs font-semibold text-[#020203] transition-colors hover:bg-white active:scale-[0.99]"
                 >
-                  <Download className="h-3.5 w-3.5" />
+                  <Download className="h-4 w-4" />
                   <span>
                     {lang === 'ar'
                       ? `تنزيل الفيديو (.${exportedVideo.ext.toUpperCase()})`
                       : `Download Video (.${exportedVideo.ext.toUpperCase()})`}
                   </span>
-                </button>
+                </a>
               )}
 
               {!exportedVideo.isFallbackOriginal &&
-                !(selectedVideoKey === 'customGallery' && galleryMeta?.kind === 'image') && (
+                !(selectedVideoKey === 'customGallery' && galleryMeta?.kind === 'image') &&
+                (exportedVideo.directHttpUrl ? (
+                  <a
+                    href={exportedVideo.directHttpUrl}
+                    download={directPresetFileName}
+                    type="video/mp4"
+                    target="_self"
+                    rel="noopener"
+                    onClick={() =>
+                      onToast?.(
+                        lang === 'ar'
+                          ? 'بدأ تنزيل الفيديو الأصلي مباشرة إلى جهازك.'
+                          : 'Direct video download started.'
+                      )
+                    }
+                    className="flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#E8E6E1]/12 bg-[#07070A] text-[11px] text-[#C8CAD2] transition-colors hover:border-[#93A8BC]/50 hover:text-white"
+                  >
+                    <Download className="h-3.5 w-3.5 text-[#93A8BC]" />
+                    <span>
+                      {lang === 'ar'
+                        ? 'تنزيل الفيديو الأصلي مباشرة (MP4)'
+                        : 'Direct download original MP4'}
+                    </span>
+                  </a>
+                ) : (
                   <button
                     type="button"
                     disabled={rawDownloading}
                     onClick={() => void handleDownloadRawVideo()}
-                    className="flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg text-[11px] text-[#9C9EA8] transition-colors hover:text-[#E8E6E1] disabled:opacity-50"
+                    className="flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg text-[11px] text-[#9C9EA8] transition-colors hover:text-[#E8E6E1] disabled:opacity-50"
                   >
                     <Download className="h-3 w-3" />
                     <span>
@@ -1277,7 +1578,15 @@ export const SilentEyeShowcase: React.FC<SilentEyeShowcaseProps> = ({ lang, onTo
                         : 'Download original backdrop video only'}
                     </span>
                   </button>
-                )}
+                ))}
+
+              {isAppleTouchDevice && (
+                <p className="font-ui mt-1 rounded-lg border border-[#E8E6E1]/10 bg-[#07070A] px-3 py-2 text-center text-[11px] leading-relaxed text-[#A6A8B2]">
+                  {lang === 'ar'
+                    ? 'على آيفون وآيباد: اضغط «حفظ الفيديو في الصور / الجهاز» ثم اختر «حفظ الفيديو»، أو اضغط «تنزيل ملف الفيديو» لحفظه داخل تطبيق الملفات.'
+                    : 'On iPhone & iPad: tap Save to Photos / Device then Save Video, or tap Download Video File to save in the Files app.'}
+                </p>
+              )}
             </div>
           </div>
         </div>

@@ -20,6 +20,29 @@ export interface ExportedVideoResult {
   sizeBytes: number;
   durationSec?: number;
   isFallbackOriginal: boolean;
+  directHttpUrl?: string;
+  file?: File;
+}
+
+export interface ReadyShareVideo {
+  key: string;
+  file: File;
+  blob: Blob;
+  fileName: string;
+  mimeType: string;
+  ext: 'mp4' | 'webm';
+  directHttpUrl?: string;
+}
+
+function buildCleanVideoFile(blob: Blob, fileName: string, mimeType: string): File | undefined {
+  if (typeof File === 'undefined') return undefined;
+  try {
+    const ext = fileName.toLowerCase().endsWith('.webm') ? 'webm' : extFromMime(mimeType || blob.type);
+    const cleanMime = normalizeVideoMimeType(mimeType || blob.type, ext);
+    return new File([blob], fileName, { type: cleanMime, lastModified: Date.now() });
+  } catch {
+    return undefined;
+  }
 }
 
 const MAX_EXPORT_DURATION_SEC = 180;
@@ -46,6 +69,22 @@ function extFromMime(mimeType: string): 'mp4' | 'webm' {
   return 'webm';
 }
 
+/**
+ * Strips codec parameters (e.g. "video/mp4;codecs=avc1.4D401E" -> "video/mp4").
+ * iOS/iPadOS Safari rejects navigator.canShare({ files }) and Photos saves when
+ * the File/Blob MIME type includes ";codecs=...".
+ */
+export function normalizeVideoMimeType(rawMime?: string | null, fallbackExt: 'mp4' | 'webm' = 'mp4'): string {
+  const base = (rawMime || '').split(';')[0].trim().toLowerCase();
+  if (base === 'video/mp4' || base === 'video/quicktime' || base === 'video/x-m4v') {
+    return 'video/mp4';
+  }
+  if (base === 'video/webm') {
+    return 'video/webm';
+  }
+  return fallbackExt === 'webm' ? 'video/webm' : 'video/mp4';
+}
+
 function pickSupportedRecorderMimeType(): { mimeType: string; ext: 'mp4' | 'webm' } | null {
   if (typeof MediaRecorder === 'undefined') return null;
   const candidates: { mimeType: string; ext: 'mp4' | 'webm' }[] = [
@@ -69,13 +108,23 @@ function pickSupportedRecorderMimeType(): { mimeType: string; ext: 'mp4' | 'webm
   return { mimeType: '', ext: 'mp4' };
 }
 
-function isLikelyMobileOrTablet(): boolean {
+export function isTouchMobileOrTablet(): boolean {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
   const isIOS = /iPad|iPhone|iPod/i.test(ua);
   const isIPadOS = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
   const isAndroid = /Android/i.test(ua);
   return isIOS || isIPadOS || isAndroid;
+}
+
+function isLikelyMobileOrTablet(): boolean {
+  return isTouchMobileOrTablet();
+}
+
+export function isIOSOrIPadOS(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
 
 function isCrossOriginHttp(url: string): boolean {
@@ -491,10 +540,10 @@ async function exportWithWebCodecsMp4({
       if (encodeError) throw encodeError;
 
       // Throttle encode queue so mobile/desktop RAM stays flat on long videos
-      while (encoder.encodeQueueSize > 6) {
+      while (encoder.encodeQueueSize > 8) {
         throwIfAborted(signal);
         if (encodeError) throw encodeError;
-        await new Promise((r) => window.setTimeout(r, 4));
+        await new Promise((r) => window.setTimeout(r, 2));
       }
 
       if (offscreenVideo) {
@@ -549,8 +598,8 @@ async function exportWithWebCodecsMp4({
       const pct = Math.min(97, Math.max(1, Math.round(((i + 1) / totalFrames) * 97)));
       onProgress?.(pct);
 
-      // Yield briefly every 6 frames so X-cancel clicks and progress UI remain 100% responsive
-      if (i % 6 === 5) {
+      // Yield briefly every 10 frames so X-cancel clicks and progress UI remain responsive
+      if (i % 10 === 9) {
         await new Promise((r) => window.setTimeout(r, 0));
       }
     }
@@ -731,8 +780,10 @@ async function exportWithMediaRecorder({
       if (finished) return;
       finished = true;
       cleanup();
-      const actualMime = recorder.mimeType || format.mimeType || 'video/mp4';
-      const outBlob = new Blob(chunks, { type: actualMime });
+      const rawMime = recorder.mimeType || format.mimeType || 'video/mp4';
+      const cleanExt = extFromMime(rawMime);
+      const cleanMime = normalizeVideoMimeType(rawMime, cleanExt);
+      const outBlob = new Blob(chunks, { type: cleanMime });
       if (!outBlob.size) {
         reject(new Error('EMPTY_RECORD'));
         return;
@@ -786,28 +837,71 @@ async function exportWithMediaRecorder({
 }
 
 /**
- * Triggers a clean browser file download for any Blob/Object URL.
+ * Triggers a clean browser file download for any Blob/Object or HTTP URL.
+ * Avoids display:none and keeps the anchor alive long enough for iOS/iPadOS/Android
+ * download managers to register the transfer.
  */
-export function downloadBlobFile(url: string, fileName: string): void {
+export function downloadBlobFile(url: string, fileName: string, mimeType?: string): void {
   const a = document.createElement('a');
   a.href = url;
   a.download = fileName;
+  if (mimeType) {
+    a.type = normalizeVideoMimeType(mimeType, extFromMime(mimeType));
+  }
+  a.target = '_self';
   a.rel = 'noopener';
-  a.style.display = 'none';
+  a.style.cssText =
+    'position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0.001;pointer-events:none;';
   document.body.appendChild(a);
   a.click();
-  window.setTimeout(() => a.remove(), 400);
+  window.setTimeout(() => a.remove(), 3000);
+}
+
+/**
+ * Synchronously triggers the native Share/Save sheet from a pre-warmed File
+ * inside the exact user tap gesture so iPhone/iPad Photos saves it in 1 tap
+ * as the most recent video in the gallery.
+ */
+export function sharePrebuiltVideoFile(
+  file: File,
+  title: string
+): Promise<'shared' | 'cancelled' | 'unsupported'> {
+  if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
+    return Promise.resolve('unsupported');
+  }
+  try {
+    if (typeof navigator.canShare === 'function' && !navigator.canShare({ files: [file] })) {
+      return Promise.resolve('unsupported');
+    }
+    return navigator.share({ files: [file], title }).then(
+      () => 'shared' as const,
+      (err: unknown) => {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return 'cancelled' as const;
+        }
+        return 'unsupported' as const;
+      }
+    );
+  } catch {
+    return Promise.resolve('unsupported');
+  }
 }
 
 /**
  * Checks if the browser supports native Web Share API for video files
  * (allows one-tap "Save Video" directly into Photos on iPhone, iPad, and Android).
  */
-export function canShareVideoFile(blob: Blob, fileName: string): boolean {
+export function canShareVideoFile(
+  blob: Blob,
+  fileName: string,
+  mimeType?: string,
+  prebuiltFile?: File
+): boolean {
   if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') return false;
   if (typeof navigator.canShare !== 'function' || typeof File === 'undefined') return false;
   try {
-    const file = new File([blob], fileName, { type: blob.type || 'video/mp4' });
+    const file = prebuiltFile || buildCleanVideoFile(blob, fileName, mimeType || blob.type);
+    if (!file) return false;
     return navigator.canShare({ files: [file] });
   } catch {
     return false;
@@ -816,15 +910,24 @@ export function canShareVideoFile(blob: Blob, fileName: string): boolean {
 
 /**
  * Opens native share/save sheet for a video file inside a user click gesture.
+ * Uses the pre-built File when available so iOS/iPadOS Safari never drops user activation.
  */
 export async function shareVideoFile(
   blob: Blob,
   fileName: string,
-  title: string
+  title: string,
+  mimeType?: string,
+  prebuiltFile?: File
 ): Promise<'shared' | 'cancelled' | 'unsupported'> {
-  if (!canShareVideoFile(blob, fileName)) return 'unsupported';
+  if (typeof navigator === 'undefined' || typeof navigator.share !== 'function' || typeof File === 'undefined') {
+    return 'unsupported';
+  }
   try {
-    const file = new File([blob], fileName, { type: blob.type || 'video/mp4' });
+    const file = prebuiltFile || buildCleanVideoFile(blob, fileName, mimeType || blob.type);
+    if (!file) return 'unsupported';
+    if (typeof navigator.canShare === 'function' && !navigator.canShare({ files: [file] })) {
+      return 'unsupported';
+    }
     await navigator.share({ files: [file], title });
     return 'shared';
   } catch (err) {
@@ -836,28 +939,72 @@ export async function shareVideoFile(
 }
 
 /**
+ * Fetches/reads the active video into a clean, ready-to-share MP4 File in memory
+ * so the user's very first tap can invoke the native Save-to-Photos sheet with 0 delay.
+ */
+export async function prepareShareableVideo(
+  key: string,
+  src: string,
+  fileNameBase: string,
+  sourceBlob?: Blob | null,
+  signal?: AbortSignal
+): Promise<ReadyShareVideo> {
+  throwIfAborted(signal);
+  let rawBlob: Blob;
+  let directHttpUrl: string | undefined;
+  if (sourceBlob && sourceBlob.size > 0) {
+    rawBlob = sourceBlob;
+  } else {
+    if (!src.startsWith('blob:') && !src.startsWith('data:')) {
+      directHttpUrl = src;
+    }
+    const res = await fetch(src, { cache: 'force-cache', signal });
+    if (!res.ok) throw new Error('FETCH_FAILED');
+    rawBlob = await res.blob();
+  }
+  throwIfAborted(signal);
+  const ext = extFromMime(rawBlob.type || 'video/mp4');
+  const mimeType = normalizeVideoMimeType(rawBlob.type, ext);
+  const blob = rawBlob.type === mimeType ? rawBlob : new Blob([rawBlob], { type: mimeType });
+  const safeBase = fileNameBase.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 40) || 'sijill-video';
+  const fileName = safeBase.toLowerCase().endsWith(`.${ext}`) ? safeBase : `${safeBase}.${ext}`;
+  const file = new File([blob], fileName, { type: mimeType, lastModified: Date.now() });
+  return { key, file, blob, fileName, mimeType, ext, directHttpUrl };
+}
+
+/**
  * Directly prepares the original video file (preset MP4 or user gallery video Blob)
  * for instant lossless download on any device without re-encoding.
  */
 export async function prepareRawVideoDownload(
   src: string,
   sourceBlob?: Blob | null,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  preferredName?: string
 ): Promise<ExportedVideoResult> {
   throwIfAborted(signal);
-  let blob: Blob;
+  let rawBlob: Blob;
+  let directHttpUrl: string | undefined;
   if (sourceBlob && sourceBlob.size > 0) {
-    blob = sourceBlob;
+    rawBlob = sourceBlob;
   } else {
+    if (!src.startsWith('blob:') && !src.startsWith('data:')) {
+      directHttpUrl = src;
+    }
     const res = await fetch(src, { cache: 'force-cache', signal });
     if (!res.ok) throw new Error('FETCH_FAILED');
-    blob = await res.blob();
+    rawBlob = await res.blob();
   }
   throwIfAborted(signal);
-  const mimeType = blob.type || 'video/mp4';
-  const ext = extFromMime(mimeType);
-  const fileName = `sijill-video-${Date.now()}.${ext}`;
+  const ext = extFromMime(rawBlob.type || 'video/mp4');
+  const mimeType = normalizeVideoMimeType(rawBlob.type, ext);
+  const blob = rawBlob.type === mimeType ? rawBlob : new Blob([rawBlob], { type: mimeType });
+  const safeBase = preferredName
+    ? preferredName.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 40)
+    : `sijill-video-${Date.now()}`;
+  const fileName = safeBase.toLowerCase().endsWith(`.${ext}`) ? safeBase : `${safeBase}.${ext}`;
   const url = URL.createObjectURL(blob);
+  const file = buildCleanVideoFile(blob, fileName, mimeType);
   return {
     blob,
     url,
@@ -866,6 +1013,8 @@ export async function prepareRawVideoDownload(
     ext,
     sizeBytes: blob.size,
     isFallbackOriginal: true,
+    directHttpUrl,
+    file,
   };
 }
 
@@ -892,10 +1041,10 @@ export async function exportPoetryVideo({
   throwIfAborted(signal);
 
   const compact = isLikelyMobileOrTablet();
-  const width = compact ? 1024 : 1280;
-  const height = compact ? 576 : 720;
+  const width = compact ? 960 : 1280;
+  const height = compact ? 540 : 720;
   const fps = EXPORT_FPS;
-  const bitrate = compact ? 2_400_000 : 3_200_000;
+  const bitrate = compact ? 2_200_000 : 3_200_000;
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -966,17 +1115,25 @@ export async function exportPoetryVideo({
       });
 
       if (mp4Result) {
-        const url = URL.createObjectURL(mp4Result.blob);
+        const cleanBlob =
+          mp4Result.blob.type === 'video/mp4'
+            ? mp4Result.blob
+            : new Blob([mp4Result.blob], { type: 'video/mp4' });
+        const fileName = `sijill-poetry-${Date.now()}.mp4`;
+        const url = URL.createObjectURL(cleanBlob);
+        const file = buildCleanVideoFile(cleanBlob, fileName, 'video/mp4');
         onProgress?.(100);
         return {
-          blob: mp4Result.blob,
+          blob: cleanBlob,
           url,
-          fileName: `sijill-poetry-${Date.now()}.mp4`,
+          fileName,
           mimeType: 'video/mp4',
           ext: 'mp4',
-          sizeBytes: mp4Result.blob.size,
+          sizeBytes: cleanBlob.size,
           durationSec: mp4Result.durationSec,
           isFallbackOriginal: false,
+          directHttpUrl: !src.startsWith('blob:') && !src.startsWith('data:') ? src : undefined,
+          file,
         };
       }
     } catch (err) {
@@ -1003,17 +1160,24 @@ export async function exportPoetryVideo({
     });
 
     const ext = extFromMime(recResult.mimeType);
-    const url = URL.createObjectURL(recResult.blob);
+    const cleanMime = normalizeVideoMimeType(recResult.mimeType, ext);
+    const cleanBlob =
+      recResult.blob.type === cleanMime ? recResult.blob : new Blob([recResult.blob], { type: cleanMime });
+    const fileName = `sijill-poetry-${Date.now()}.${ext}`;
+    const url = URL.createObjectURL(cleanBlob);
+    const file = buildCleanVideoFile(cleanBlob, fileName, cleanMime);
     onProgress?.(100);
     return {
-      blob: recResult.blob,
+      blob: cleanBlob,
       url,
-      fileName: `sijill-poetry-${Date.now()}.${ext}`,
-      mimeType: recResult.mimeType,
+      fileName,
+      mimeType: cleanMime,
       ext,
-      sizeBytes: recResult.blob.size,
+      sizeBytes: cleanBlob.size,
       durationSec: recResult.durationSec,
       isFallbackOriginal: false,
+      directHttpUrl: !src.startsWith('blob:') && !src.startsWith('data:') ? src : undefined,
+      file,
     };
   } catch (err) {
     if (isExportAbortError(err)) throw err;
